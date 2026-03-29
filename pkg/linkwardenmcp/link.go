@@ -2,11 +2,41 @@ package linkwardenmcp
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/irfansofyana/linkwarden-mcp-server/pkg/linkwarden"
 	"github.com/irfansofyana/linkwarden-mcp-server/pkg/mcpgo"
 	"github.com/irfansofyana/linkwarden-mcp-server/pkg/observability"
 )
+
+// compactLinkResponse removes heavy fields and truncates textContent to a short summary
+func compactLinkResponse(v interface{}) {
+	switch val := v.(type) {
+	case map[string]interface{}:
+		// Remove heavy archival fields
+		delete(val, "readable")
+		delete(val, "monolith")
+		delete(val, "pdf")
+		delete(val, "image")
+		delete(val, "preview")
+		delete(val, "metaDescription")
+
+		// Truncate textContent to 200 chars as summary
+		if tc, ok := val["textContent"].(string); ok {
+			if len(tc) > 200 {
+				val["textContent"] = tc[:200] + "..."
+			}
+		}
+
+		for _, child := range val {
+			compactLinkResponse(child)
+		}
+	case []interface{}:
+		for _, item := range val {
+			compactLinkResponse(item)
+		}
+	}
+}
 
 // GetAllLinks returns a tool for getting all links with filtering
 func GetAllLinks(
@@ -107,7 +137,17 @@ func GetAllLinks(
 		}
 
 		if resp.JSON200 != nil {
-			return mcpgo.NewToolResultJSON(resp.JSON200)
+			// Strip textContent from response to save context window
+			data, err := json.Marshal(resp.JSON200)
+			if err != nil {
+				return mcpgo.NewToolResultJSON(resp.JSON200)
+			}
+			var raw interface{}
+			if err := json.Unmarshal(data, &raw); err != nil {
+				return mcpgo.NewToolResultJSON(resp.JSON200)
+			}
+			compactLinkResponse(raw)
+			return mcpgo.NewToolResultJSON(raw)
 		}
 
 		return mcpgo.NewToolResultError("Failed to get links: " + resp.Status()), nil

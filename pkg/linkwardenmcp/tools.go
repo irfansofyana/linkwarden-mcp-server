@@ -37,6 +37,7 @@ func NewToolSets(
 		).
 		AddWriteTools(
 			CreateLink(obs, client),
+			UpdateLink(obs, client),
 			DeleteLinkById(obs, client),
 			DeleteLinks(obs, client),
 			ArchiveLink(obs, client),
